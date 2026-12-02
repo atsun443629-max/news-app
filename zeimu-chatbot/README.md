@@ -19,7 +19,18 @@ scripts/crawl.py ──(府のページを集める)──▶ public/kb.json（�
 - **検索モード**: APIキーがまだ無いときや、AIにつながらないときは、自動で「検索モード」になり、府のページの該当部分をそのまま表示します。
 - **費用を抑える工夫**: 毎回同じ指示とページ一覧はプロンプトキャッシュで使い回します。1つのIPアドレスから1分に10回までに制限しています。
 
-## デプロイ手順（Cloudflare Workers）
+## デプロイ手順A: Cloudflare の管理画面から（ターミナル不要）
+
+1. Cloudflare の管理画面 → 「Workers & Pages」→「Create application」→「From Git repository」→「Continue with GitHub」で `news-app` を選ぶ。
+2. 設定（あとから Settings → Build で変更できます）:
+   - プロジェクト名: `kyoto-zeimu-chatbot`（`wrangler.toml` の `name` と同じにする）
+   - Production branch: このコードがあるブランチ
+   - Root directory（Path）: `zeimu-chatbot`
+   - Build command: なし／Deploy command: `npx wrangler deploy`
+3. Settings →「Variables and Secrets」で、種類「Secret」、名前 `ANTHROPIC_API_KEY` に Claude の APIキーを登録する。
+4. 以後、GitHub のブランチに変更を送るたびに自動で公開し直されます。
+
+## デプロイ手順B: ターミナルから（Cloudflare Workers）
 
 ```bash
 cd zeimu-chatbot
