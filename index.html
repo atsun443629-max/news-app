@@ -86,6 +86,22 @@
     border: none; background: var(--shu); color: #fff; border-radius: 6px;
     padding: 8px 18px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 8px;
   }
+  .ai-box {
+    background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--ai);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+  }
+  .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ai-title { font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+  .ai-btn {
+    border: none; color: #fff; border-radius: 6px; padding: 6px 14px;
+    font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .ai-btn:disabled { opacity: .55; cursor: wait; }
+  .ai-text { margin: 8px 0 0; font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; }
+  .ai-text + .ai-text { margin-top: 3px; }
+  .ai-text.lead { font-weight: 700; }
+  .ai-note { margin: 6px 0 0; font-size: 10.5px; color: #8A9098; }
+  .ai-err { margin: 8px 0 0; font-size: 12px; color: var(--shu); }
   .skeleton { background: #fff; border: 1px solid var(--line); border-radius: 8px; height: 80px; margin-bottom: 10px; opacity: .6; }
   footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #E0E2E0; font-size: 11px; color: #8A9098; line-height: 1.7; }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }
@@ -133,6 +149,8 @@ const GENRES = [
   { id: "ent",      label: "エンタメ", topic: "ENTERTAINMENT", color: "#9C3D63" },
 ];
 const TRENDS_URL = "https://naigai-trends.atsun443629.workers.dev";
+// AI要約 Worker（summary-worker/ をデプロイして表示されたURLに置き換えてください）
+const SUMMARY_URL = "https://naigai-summary.atsun443629.workers.dev";
 const REGIONS = ["すべて", "国内", "海外"];
 const PROXIES = [
   u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
@@ -141,6 +159,8 @@ const PROXIES = [
 const FOREIGN_RE = /BBC|CNN|ロイター|Reuters|AFP|Bloomberg|ブルームバーグ|WSJ|ウォール・ストリート|ニューヨーク・タイムズ|New York Times|Forbes|フォーブス|ガーディアン|Guardian|新華社|人民網|中央日報|朝鮮日報|聯合ニュース|ESPN|TechCrunch|The Verge|CNBC|フィナンシャル/i;
 
 const state = { active: "top", region: "すべて", store: {}, loading: false, mode: "genre", query: "" };
+// AI要約: キーは「表示中のリスト + 地域の絞り込み」。{ loading, text, error, stamp }
+const summaries = {};
 
 const COMMON = "hl=ja&gl=JP&ceid=JP:ja";
 function feedUrl(g) {
@@ -273,7 +293,7 @@ function render() {
     bindBack();
     return;
   }
-  box.innerHTML = head + items.map(it => `
+  box.innerHTML = head + aiBox(items, color) + items.map(it => `
     <article class="card">
       <div class="vtag" style="${it.r === "海外"
         ? `background:${color};color:#fff;border-right:1px solid ${color}`
@@ -285,6 +305,57 @@ function render() {
       </div>
     </article>`).join("");
   bindBack();
+  const ab = document.getElementById("aibtn");
+  if (ab) ab.onclick = () => summarize(items);
+}
+
+function summaryKey(items) {
+  // 一覧の中身が更新されたら別の要約として扱う
+  return currentKey() + "|" + state.region + "|" + items.map(it => it.t).join("\n");
+}
+
+function aiBox(items, color) {
+  const s = summaries[summaryKey(items)];
+  const label = s && s.loading ? "まとめています…" : s && s.text ? "もう一度まとめる" : "AIでまとめる";
+  let body = "";
+  if (s && s.text) {
+    const lines = s.text.split("\n").filter(l => l.trim());
+    body = lines.map((l, i) => `<p class="ai-text${i === 0 && l.startsWith("■") ? " lead" : ""}">${esc(l)}</p>`).join("")
+      + `<p class="ai-note">見出し${items.length}件からAIが作成（${esc(s.stamp)}）。内容は元記事でご確認ください。</p>`;
+  } else if (s && s.error) {
+    body = `<p class="ai-err">${esc(s.error)}</p>`;
+  }
+  return `<section class="ai-box" style="border-left-color:${color}">
+    <div class="ai-head">
+      <span class="ai-title" style="color:${color}">AIまとめ｜${esc(currentLabel())}</span>
+      <button class="ai-btn" id="aibtn" style="background:${color}" ${s && s.loading ? "disabled" : ""}>${label}</button>
+    </div>${body}
+  </section>`;
+}
+
+async function summarize(items) {
+  const key = summaryKey(items);
+  if (summaries[key] && summaries[key].loading) return;
+  summaries[key] = { loading: true };
+  render();
+  try {
+    const res = await fetch(SUMMARY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        label: currentLabel() + (state.region === "すべて" ? "" : "（" + state.region + "）"),
+        items: items.slice(0, 20).map(it => ({ t: it.t, src: it.src, r: it.r })),
+      }),
+    });
+    let j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (!res.ok || !j.summary) throw new Error(j.error || "要約サーバーに接続できませんでした (HTTP " + res.status + ")");
+    const now = new Date();
+    summaries[key] = { text: j.summary, stamp: now.getHours() + ":" + String(now.getMinutes()).padStart(2, "0") };
+  } catch (e) {
+    summaries[key] = { error: (e && e.message) || "要約に失敗しました" };
+  }
+  render();
 }
 
 function bindBack() {

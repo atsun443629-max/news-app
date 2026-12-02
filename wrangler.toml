@@ -1,0 +1,11 @@
+name = "naigai-summary"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# アプリを公開しているオリジン（カンマ区切り）。ここ以外からの呼び出しは拒否します。
+ALLOWED_ORIGINS = "https://atsun443629-max.github.io,http://localhost:8000"
+
+# APIキーはここに書かず、次のコマンドで登録してください:
+#   npx wrangler secret put ANTHROPIC_API_KEY
