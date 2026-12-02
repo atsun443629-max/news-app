@@ -99,6 +99,7 @@ export function chunkPages(pages) {
           page: pageIndex,
           url: p.url,
           title: p.title,
+          type: p.type,
           heading: s.heading,
           text: s.body.slice(start, end).trim(),
         });
@@ -166,6 +167,6 @@ export class SearchIndex {
 
   // ページの一覧（タイトルとURL）。AIに「どんなページがあるか」を渡すのに使います
   pageList() {
-    return this.kb.pages.map((p) => `- ${p.title}${p.type === "pdf" ? "（PDF）" : ""}: ${p.url}`).join("\n");
+    return this.kb.pages.map((p) => `- ${p.title}${p.type.startsWith("pdf") ? "（PDF）" : ""}: ${p.url}`).join("\n");
   }
 }

@@ -31,6 +31,7 @@ const SYSTEM = `あなたは京都府の府税について答えるチャット�
 
 答え方:
 - 毎回の質問には、検索で見つかったページの抜き出し（<source> タグ）が付いています。答えはそこに書かれていることだけをもとにしてください。書かれていない数字・期限・条件を、推測や一般知識で補ってはいけません。
+- ocr="true" の付いた抜き出しは、紙をスキャンしたPDFから機械で文字を読み取ったもので、読み間違いを含むことがあります。数字や固有名詞がおかしいときは使わず、使った場合も元のPDFで確かめるよう添えてください。
 - 根拠にした抜き出しの番号を、その文の終わりに [1] [3] のように付けてください。
 - 抜き出しに答えが無いときは、「集めたページの中には見つかりませんでした」とはっきり言い、下のページ一覧から関係しそうなページか、府税に関するお問合せ先（https://www.pref.kyoto.jp/zeimu/11600061.html）を案内してください。
 - 個人府民税（住民税）は市町村、法人府民税・法人事業税と滞納のことは京都地方税機構、軽自動車税は市町村、国税は税務署が担当です。ページにそう書かれている場合は、その窓口を案内してください。
@@ -124,7 +125,7 @@ async function handleChat(req: Request, env: Env, ctx: ExecutionContext): Promis
   const sourcesXml = hits
     .map(
       (h, i) =>
-        `<source id="${i + 1}" title="${h.title}${h.heading ? ` ＞ ${h.heading}` : ""}" url="${h.url}">\n${h.text}\n</source>`,
+        `<source id="${i + 1}" title="${h.title}${h.heading ? ` ＞ ${h.heading}` : ""}" url="${h.url}"${h.type === "pdf-ocr" ? ' ocr="true"' : ""}>\n${h.text}\n</source>`,
     )
     .join("\n");
   const lastUser =

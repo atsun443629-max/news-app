@@ -7,7 +7,8 @@
   深さ1: トップページにある www.pref.kyoto.jp 内のすべてのページ（HTML・PDF）
   深さ2: 深さ1の /zeimu/ ページにある /zeimu/ 内のページ（HTML・PDF）
 使い方: python3 scripts/crawl.py [--max-depth 2] [--out public/kb.json]
-PDF の文字は pdftotext（poppler-utils）で取り出します。無ければ PDF は飛ばします。
+PDF の文字は pdftotext（poppler-utils と、日本語用の poppler-data）で取り出します。
+画像だけのPDFは tesseract（tesseract-ocr と tesseract-ocr-jpn）で文字に起こします。
 """
 import argparse, datetime, html, json, re, shutil, subprocess, sys, tempfile, time
 import urllib.request
@@ -17,7 +18,8 @@ ROOT = "https://www.pref.kyoto.jp/zeimu/"
 HOST = "www.pref.kyoto.jp"
 UA = "Mozilla/5.0 (compatible; zeimu-faq-crawler/1.0)"
 WAIT = 0.5  # 1リクエストごとの待ち時間（秒）
-MAX_PDF_BYTES = 8_000_000
+MAX_PDF_BYTES = 30_000_000
+MAX_OCR_PAGES = 40  # 画像だけのPDFを文字に起こす（OCR）ページ数の上限
 
 
 def fetch(url):
@@ -104,15 +106,30 @@ def html_to_text(doc, base):
 
 
 def pdf_to_text(raw):
+    """PDF の文字を取り出す。文字が埋め込まれていない（スキャン画像の）PDFは OCR で読む。
+    戻り値: (テキスト, OCRしたかどうか)"""
     if not shutil.which("pdftotext"):
-        return None
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(raw)
-        f.flush()
-        out = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", f.name, "-"], capture_output=True, timeout=60)
-    t = out.stdout.decode("utf-8", "replace")
-    t = "\n".join(re.sub(r"[ \t　]{2,}", "  ", l).rstrip() for l in t.splitlines())
-    return re.sub(r"\n{3,}", "\n\n", t).strip()
+        return None, False
+    with tempfile.TemporaryDirectory() as d:
+        path = f"{d}/a.pdf"
+        with open(path, "wb") as f:
+            f.write(raw)
+        out = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", path, "-"], capture_output=True, timeout=120)
+        t = out.stdout.decode("utf-8", "replace")
+        ocr = False
+        if len(re.sub(r"\s", "", t)) < 30 and shutil.which("tesseract") and shutil.which("pdftoppm"):
+            subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", "-l", str(MAX_OCR_PAGES), path, f"{d}/p"], capture_output=True, timeout=600)
+            parts = []
+            for img in sorted(f for f in __import__("os").listdir(d) if f.endswith(".png")):
+                r = subprocess.run(["tesseract", f"{d}/{img}", "-", "-l", "jpn", "--psm", "3"], capture_output=True, timeout=300)
+                parts.append(r.stdout.decode("utf-8", "replace"))
+            t = "\n".join(parts)
+            # OCR は日本語の文字の間に空白が入りやすいので取り除く
+            t = re.sub(r"(?<=[\u3000-\u9fff\uff00-\uffef]) (?=[\u3000-\u9fff\uff00-\uffef])", "", t)
+            ocr = True
+    t = "\n".join(re.sub(r"[ \t\u3000]{2,}", "  ", l).rstrip() for l in t.splitlines())
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    return (t if len(re.sub(r"\s", "", t)) >= 30 else None), ocr
 
 
 def main():
@@ -137,14 +154,16 @@ def main():
         if is_pdf:
             if len(raw) > MAX_PDF_BYTES:
                 failed.append({"url": url, "error": "too large"})
+                print("NG", url, "too large", file=sys.stderr)
                 continue
-            text = pdf_to_text(raw)
+            text, ocr = pdf_to_text(raw)
             if not text:
                 failed.append({"url": url, "error": "no text"})
+                print("NG", url, "no text", file=sys.stderr)
                 continue
             title = re.sub(r"（PDF：[^）]*）", "", link_text).strip() or url.rsplit("/", 1)[-1]
-            pages.append({"url": url, "title": title, "type": "pdf", "depth": depth, "updated": "", "text": text})
-            print(f"PDF d{depth} {len(text):6d} {title}", file=sys.stderr)
+            pages.append({"url": url, "title": title, "type": "pdf-ocr" if ocr else "pdf", "depth": depth, "updated": "", "text": text})
+            print(f"PDF{'(OCR)' if ocr else ''} d{depth} {len(text):6d} {title}", file=sys.stderr)
             continue
         if "html" not in ctype:
             continue
