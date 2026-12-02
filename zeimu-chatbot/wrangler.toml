@@ -1,0 +1,24 @@
+name = "kyoto-zeimu-chatbot"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# public/ の画面（index.html・search.js・kb.json）をそのまま配信します。
+# /api/chat だけは Worker（src/index.ts）が答えます。
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[vars]
+# この Worker 以外のサイト（例: GitHub Pages）から /api/chat を呼ぶ場合だけ、そのオリジンをカンマ区切りで書きます。
+# 同じ Worker が配信する画面からの呼び出しは、書かなくても許可されます。
+ALLOWED_ORIGINS = "http://localhost:8787"
+
+# 1つのIPアドレスから1分あたり10回まで（APIの使いすぎを防ぎます）
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+# APIキーはここに書かず、次のコマンドで登録してください:
+#   npx wrangler secret put ANTHROPIC_API_KEY

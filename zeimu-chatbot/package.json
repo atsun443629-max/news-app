@@ -1,0 +1,20 @@
+{
+  "name": "kyoto-zeimu-chatbot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "crawl": "python3 scripts/crawl.py --max-depth 2 --out public/kb.json",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/search-test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  }
+}

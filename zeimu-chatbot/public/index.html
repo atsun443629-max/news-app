@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>京都府税 なんでも質問（非公式）</title>
+<meta name="theme-color" content="#19324F">
+<style>
+  :root {
+    --ai: #19324F; --shu: #C73E3A; --paper: #F4F5F4; --ink: #22272E;
+    --sub: #5A6068; --line: #E1E4E1; --bot: #FFFFFF; --me: #E6EDF5;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header { background: var(--ai); color: #F4F5F4; padding: 14px 16px 12px; }
+  .wrap { max-width: 760px; margin: 0 auto; width: 100%; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: .04em; }
+  .sub { margin: 4px 0 0; font-size: 12px; opacity: .85; line-height: 1.5; }
+  .sub a { color: #fff; }
+  #mode { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: rgba(255,255,255,.18); font-size: 11px; }
+  main { flex: 1; overflow-y: auto; padding: 16px 12px 8px; }
+  .msg { display: flex; margin: 10px 0; }
+  .msg.me { justify-content: flex-end; }
+  .bubble {
+    max-width: 88%; padding: 11px 14px; border-radius: 12px; line-height: 1.75; font-size: 15px;
+    white-space: pre-wrap; word-break: break-word; box-shadow: 0 1px 2px rgba(0,0,0,.06);
+  }
+  .bot .bubble { background: var(--bot); border: 1px solid var(--line); border-top-left-radius: 4px; }
+  .me .bubble { background: var(--me); border-top-right-radius: 4px; }
+  .bubble a { color: var(--ai); word-break: break-all; }
+  .cite { font-size: 11px; vertical-align: super; color: var(--shu); text-decoration: none; font-weight: 700; margin: 0 1px; }
+  .sources { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12.5px; line-height: 1.6; white-space: normal; }
+  .sources b { color: var(--sub); font-weight: 700; }
+  .sources ol { margin: 4px 0 0; padding-left: 20px; }
+  .excerpt { margin: 8px 0 12px; padding: 8px 10px; background: #F7F8F7; border-left: 3px solid var(--ai); font-size: 13.5px; white-space: pre-wrap; }
+  .excerpt .t { font-weight: 700; font-size: 13px; display: block; margin-bottom: 2px; }
+  .err { color: var(--shu); }
+  .typing::after { content: '▍'; animation: blink 1s steps(1) infinite; color: var(--sub); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+  .chips[hidden] { display: none; }
+  .chip {
+    border: 1px solid #C9D2DC; background: #fff; color: var(--ai); border-radius: 16px;
+    padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .chip:hover { background: var(--me); }
+  footer { background: #fff; border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  form { display: flex; gap: 8px; }
+  textarea {
+    flex: 1; resize: none; border: 1px solid #C9CDCA; border-radius: 8px; padding: 9px 12px;
+    font-size: 15px; font-family: inherit; line-height: 1.5; max-height: 140px; color: var(--ink);
+  }
+  textarea:focus { outline: 2px solid var(--ai); outline-offset: -1px; border-color: var(--ai); }
+  button[type=submit] {
+    border: none; background: var(--ai); color: #fff; border-radius: 8px; padding: 0 18px;
+    font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  button[type=submit]:disabled { opacity: .5; cursor: default; }
+  .note { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
+  .note button { border: none; background: none; color: var(--ai); text-decoration: underline; cursor: pointer; font-size: 11px; padding: 0; font-family: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>京都府税 なんでも質問<span id="mode">準備中…</span></h1>
+    <p class="sub">京都府ホームページ「<a href="https://www.pref.kyoto.jp/zeimu/" target="_blank" rel="noopener">府税について</a>」と、そこからたどれるページの内容をもとに答えます。<span id="kbinfo"></span><br>
+    京都府の公式サービスではありません。大事なことは必ずリンク先の公式ページか、府税の窓口で確かめてください。</p>
+  </div>
+</header>
+
+<main id="log" aria-live="polite">
+  <div class="wrap" id="thread">
+    <div class="msg bot"><div class="bubble">こんにちは。京都府の税金（自動車税・不動産取得税・個人事業税・納税証明書・納め方など）について、知りたいことを書いてください。
+名前・住所・口座番号などの個人情報は書かないでください。</div></div>
+    <div class="chips" id="chips"></div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <form id="f">
+      <textarea id="q" rows="1" maxlength="1500" placeholder="例：自動車税をスマホで払えますか？" aria-label="質問"></textarea>
+      <button type="submit" id="send">送信</button>
+    </form>
+    <div class="note">答えは自動で作られるため、まちがうことがあります。 <button type="button" id="clear">会話を消す</button></div>
+  </div>
+</footer>
+
+<script type="module">
+import { SearchIndex } from "./search.js";
+
+// AIの窓口。この画面を Worker から配信しているときは、そのまま "/api/chat" で動きます。
+// 画面だけを別のサイト（GitHub Pages など）に置く場合は、Worker の URL を書いてください。
+const CHAT_URL = "/api/chat";
+
+const SUGGEST = [
+  "自動車税をスマホで払えますか？",
+  "引っ越したら自動車税の手続きは？",
+  "車検に納税証明書は必要？",
+  "納税証明書の手数料と取り方は？",
+  "家を買ったときの不動産取得税の軽減は？",
+  "期限に遅れたら延滞金はいくら？",
+  "廃車にしたら自動車税は戻る？",
+  "問い合わせ先の電話番号を教えて",
+];
+
+const $ = (id) => document.getElementById(id);
+const thread = $("thread"), log = $("log"), q = $("q"), sendBtn = $("send");
+let index = null;
+let aiAvailable = true;
+let history = []; // {role, content}
+
+function esc(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// 文章を安全なHTMLに。URLはリンクに、[1] は出典へのリンクにします
+function render(text, sources) {
+  let h = esc(text);
+  h = h.replace(/https?:\/\/[^\s<>()（）「」、。]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+  if (sources) {
+    h = h.replace(/\[(\d{1,2})\]/g, (m, n) => {
+      const s = sources.find((x) => x.n === Number(n));
+      return s ? `<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(s.title)}">[${n}]</a>` : "";
+    });
+  }
+  return h;
+}
+function addMsg(who, html) {
+  const d = document.createElement("div");
+  d.className = `msg ${who}`;
+  const b = document.createElement("div");
+  b.className = "bubble";
+  b.innerHTML = html;
+  d.appendChild(b);
+  thread.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return b;
+}
+function sourceList(sources, text) {
+  const used = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+  const list = sources.filter((s) => used.has(s.n));
+  const show = list.length ? list : sources.slice(0, 3);
+  const seen = new Set();
+  const items = show.filter((s) => (seen.has(s.url + s.heading) ? false : seen.add(s.url + s.heading)))
+    .map((s) => `<li value="${s.n}"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}${s.heading ? "：" + esc(s.heading) : ""}</a></li>`)
+    .join("");
+  return `<div class="sources"><b>${list.length ? "出典" : "関係しそうなページ"}</b><ol>${items}</ol></div>`;
+}
+
+// AIが使えないときは、検索で見つかった部分をそのまま見せる
+function searchAnswer(question) {
+  const hits = index.search(question, 4, { maxPerPage: 1 });
+  if (!hits.length) {
+    return `集めたページの中には、関係しそうな情報が見つかりませんでした。言い方を変えるか、府税に関するお問合せ先（https://www.pref.kyoto.jp/zeimu/11600061.html）にお問い合わせください。`;
+  }
+  return null;
+}
+function renderSearchHits(question) {
+  const hits = index.search(question, 4, { maxPerPage: 1 });
+  const body = hits.map((h) => {
+    const t = h.text.length > 420 ? h.text.slice(0, 420) + "…" : h.text;
+    return `<div class="excerpt"><span class="t"><a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}${h.heading ? "：" + esc(h.heading) : ""}</a></span>${render(t)}</div>`;
+  }).join("");
+  return `関係しそうなページの該当部分です（検索モード）。${body}`;
+}
+
+async function ask(question) {
+  $("chips").hidden = true;
+  addMsg("me", esc(question));
+  history.push({ role: "user", content: question });
+  sendBtn.disabled = true;
+
+  if (!aiAvailable) {
+    const none = searchAnswer(question);
+    const html = none ? render(none) : renderSearchHits(question);
+    addMsg("bot", html);
+    history.push({ role: "assistant", content: "（検索結果を表示）" });
+    sendBtn.disabled = false;
+    return;
+  }
+
+  const bubble = addMsg("bot", "");
+  bubble.classList.add("typing");
+  let text = "", sources = [], error = "";
+  try {
+    const res = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history.slice(-8) }),
+    });
+    if (!res.ok || !res.body) {
+      let body = {};
+      try { body = await res.json(); } catch {}
+      if (res.status === 404 || res.status === 405 || body.searchOnly) {
+        setMode(false);
+        bubble.parentElement.remove();
+        history.pop();
+        thread.lastElementChild.remove();
+        sendBtn.disabled = false;
+        return ask(question);
+      }
+      throw new Error(body.error || `エラー（${res.status}）`);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.sources) sources = ev.sources;
+        if (ev.t) { text += ev.t; bubble.innerHTML = render(text, sources); log.scrollTop = log.scrollHeight; }
+        if (ev.error) error = ev.error;
+      }
+    }
+  } catch (e) {
+    if (!text && e instanceof TypeError) {
+      // ネットワークに届かない（Worker が無い）→ 検索モードに切り替える
+      setMode(false);
+      bubble.parentElement.remove();
+      history.pop();
+      thread.lastElementChild.remove();
+      sendBtn.disabled = false;
+      return ask(question);
+    }
+    error = e.message || "エラーが発生しました";
+  }
+  bubble.classList.remove("typing");
+  let html = render(text, sources);
+  if (error) html += `${text ? "\n\n" : ""}<span class="err">${esc(error)}</span>`;
+  if (text && sources.length) html += sourceList(sources, text);
+  bubble.innerHTML = html;
+  log.scrollTop = log.scrollHeight;
+  history.push({ role: "assistant", content: text || "（回答できませんでした）" });
+  sendBtn.disabled = false;
+}
+
+function setMode(ai) {
+  aiAvailable = ai;
+  $("mode").textContent = ai ? "AI回答" : "検索モード";
+  $("mode").title = ai ? "Claude が府のページをもとに答えます" : "AIにつながらないため、府のページの該当部分を表示します";
+}
+
+$("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = q.value.trim();
+  if (!v || sendBtn.disabled || !index) return;
+  q.value = "";
+  q.style.height = "";
+  ask(v);
+});
+q.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("f").requestSubmit(); }
+});
+q.addEventListener("input", () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 140) + "px"; });
+$("clear").addEventListener("click", () => {
+  history = [];
+  [...thread.querySelectorAll(".msg")].slice(1).forEach((m) => m.remove());
+  $("chips").hidden = false;
+});
+
+for (const s of SUGGEST) {
+  const c = document.createElement("button");
+  c.type = "button"; c.className = "chip"; c.textContent = s;
+  c.addEventListener("click", () => { if (index && !sendBtn.disabled) ask(s); });
+  $("chips").appendChild(c);
+}
+
+setMode(true);
+sendBtn.disabled = true;
+fetch("./kb.json").then((r) => r.json()).then((kb) => {
+  index = new SearchIndex(kb);
+  $("kbinfo").textContent = `（${kb.pages.length}ページ・${kb.crawled_at}時点）`;
+  sendBtn.disabled = false;
+  // ファイルを直接開いた・静的サイトに置いただけの場合は、最初から検索モードにする
+  if (location.protocol === "file:") setMode(false);
+}).catch(() => {
+  addMsg("bot", '<span class="err">知識データ（kb.json）を読み込めませんでした。</span>');
+});
+</script>
+</body>
+</html>
