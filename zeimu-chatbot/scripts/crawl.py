@@ -10,7 +10,7 @@
 PDF の文字は pdftotext（poppler-utils と、日本語用の poppler-data）で取り出します。
 画像だけのPDFは tesseract（tesseract-ocr と tesseract-ocr-jpn）で文字に起こします。
 """
-import argparse, datetime, html, json, re, shutil, subprocess, sys, tempfile, time
+import argparse, datetime, html, json, os, re, shutil, subprocess, sys, tempfile, time
 import urllib.request
 from urllib.parse import urljoin, urldefrag, urlparse
 
@@ -19,7 +19,8 @@ HOST = "www.pref.kyoto.jp"
 UA = "Mozilla/5.0 (compatible; zeimu-faq-crawler/1.0)"
 WAIT = 0.5  # 1リクエストごとの待ち時間（秒）
 MAX_PDF_BYTES = 30_000_000
-MAX_OCR_PAGES = 40  # 画像だけのPDFを文字に起こす（OCR）ページ数の上限
+MAX_OCR_PAGES = 60  # 1つのPDFで OCR するページ数の上限
+MIN_PAGE_CHARS = 200  # 1ページの文字がこれより少なければ、画像として OCR する
 
 
 def fetch(url):
@@ -105,31 +106,50 @@ def html_to_text(doc, base):
     return title, updated, text, links
 
 
+def _ocr_page(path, page, d):
+    subprocess.run(["pdftoppm", "-f", str(page), "-l", str(page), "-r", "200", "-gray", "-png", path, f"{d}/p"],
+                   capture_output=True, timeout=300)
+    imgs = sorted(f for f in os.listdir(d) if f.endswith(".png"))
+    text = ""
+    for img in imgs:
+        r = subprocess.run(["tesseract", f"{d}/{img}", "-", "-l", "jpn", "--psm", "3"], capture_output=True, timeout=300)
+        text += r.stdout.decode("utf-8", "replace")
+        os.remove(f"{d}/{img}")
+    # OCR は日本語の文字の間に空白が入りやすいので取り除く
+    return re.sub(r"(?<=[\u3000-\u9fff\uff00-\uffef]) (?=[\u3000-\u9fff\uff00-\uffef])", "", text)
+
+
 def pdf_to_text(raw):
-    """PDF の文字を取り出す。文字が埋め込まれていない（スキャン画像の）PDFは OCR で読む。
-    戻り値: (テキスト, OCRしたかどうか)"""
+    """PDF の文字をページごとに取り出す。文字がほとんど埋め込まれていないページ
+    （スキャン画像や、文字を図形にしたページ）は OCR で読む。
+    戻り値: (テキスト, OCRしたページがあるかどうか)"""
     if not shutil.which("pdftotext"):
         return None, False
+    can_ocr = bool(shutil.which("tesseract") and shutil.which("pdftoppm"))
     with tempfile.TemporaryDirectory() as d:
         path = f"{d}/a.pdf"
         with open(path, "wb") as f:
             f.write(raw)
-        out = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", path, "-"], capture_output=True, timeout=120)
-        t = out.stdout.decode("utf-8", "replace")
-        ocr = False
-        if len(re.sub(r"\s", "", t)) < 30 and shutil.which("tesseract") and shutil.which("pdftoppm"):
-            subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", "-l", str(MAX_OCR_PAGES), path, f"{d}/p"], capture_output=True, timeout=600)
-            parts = []
-            for img in sorted(f for f in __import__("os").listdir(d) if f.endswith(".png")):
-                r = subprocess.run(["tesseract", f"{d}/{img}", "-", "-l", "jpn", "--psm", "3"], capture_output=True, timeout=300)
-                parts.append(r.stdout.decode("utf-8", "replace"))
-            t = "\n".join(parts)
-            # OCR は日本語の文字の間に空白が入りやすいので取り除く
-            t = re.sub(r"(?<=[\u3000-\u9fff\uff00-\uffef]) (?=[\u3000-\u9fff\uff00-\uffef])", "", t)
-            ocr = True
+        info = subprocess.run(["pdfinfo", path], capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
+        m = re.search(r"Pages:\s+(\d+)", info)
+        n_pages = int(m.group(1)) if m else 1
+        parts, ocr_used, replaced = [], 0, 0
+        for page in range(1, n_pages + 1):
+            out = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-f", str(page), "-l", str(page), path, "-"],
+                                 capture_output=True, timeout=120)
+            t = out.stdout.decode("utf-8", "replace")
+            if len(re.sub(r"\s", "", t)) < MIN_PAGE_CHARS and can_ocr and ocr_used < MAX_OCR_PAGES:
+                o = _ocr_page(path, page, d)
+                ocr_used += 1
+                # OCR で明らかに多く読めたときだけ置き換える（文字の少ないページは元の文字を優先）
+                if len(re.sub(r"\s", "", o)) > 2 * len(re.sub(r"\s", "", t)) + 50:
+                    t = o
+                    replaced += 1
+            parts.append(t)
+    t = "\n".join(parts)
     t = "\n".join(re.sub(r"[ \t\u3000]{2,}", "  ", l).rstrip() for l in t.splitlines())
     t = re.sub(r"\n{3,}", "\n\n", t).strip()
-    return (t if len(re.sub(r"\s", "", t)) >= 30 else None), ocr
+    return (t if len(re.sub(r"\s", "", t)) >= 30 else None), replaced > 0
 
 
 def main():
