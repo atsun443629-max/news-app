@@ -1,5 +1,5 @@
 name = "naigai-summary"
-main = "src/index.ts"
+main = "index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
